@@ -25,7 +25,10 @@ import {
 /** An opening or closing code fence, per CommonMark: up to 3 spaces of indent. */
 const FENCE_PATTERN = /^ {0,3}(`{3,}|~{3,})/;
 
-/** A `$$` display-math delimiter. remark-math is configured for block math only. */
+/**
+ * A `$$` display-math fence. Inline `$…$` and `$$…$$` runs need no tracking:
+ * they cannot cross a blank line, and blank lines are the only split points.
+ */
 const MATH_DELIMITER_PATTERN = /^ {0,3}\$\$/;
 
 /**

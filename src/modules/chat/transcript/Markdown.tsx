@@ -13,6 +13,7 @@ import { MarkdownImage } from '@/modules/chat/transcript/MarkdownImage';
 import { normalizeInlineCodeFences } from '@/modules/chat/utils/chatFormatting';
 import { normalizeLatexDelimiters } from '@/modules/chat/utils/latexDelimiters';
 import { copyTextToClipboard } from '@/shared/utils';
+import { hasDollarMath, normalizeDollarMath, remarkDisplayDoubleDollar } from '@/shared/markdownMath';
 import { SyntaxHighlighter } from '@/shared/syntaxHighlighter';
 import { usePaletteOps } from '@/modules/command-palette';
 import { buildSyntaxTheme } from '@/modules/chat/utils/syntaxHighlightTheme';
@@ -85,11 +86,6 @@ const childrenToText = (children: React.ReactNode): string => {
   }
   return '';
 };
-
-// The only delimiter `remark-math` recognizes with `singleDollarTextMath` off.
-// `\(…\)` and `\[…\]` are already rewritten to `$$` by normalizeLatexDelimiters,
-// so this one probe covers both notations.
-const MATH_DELIMITER = /\$\$/;
 
 const EMPTY_PLUGINS: never[] = [];
 
@@ -303,19 +299,24 @@ const markdownComponents = {
 function MarkdownBodyRenderer({ children, breaks = false }: Omit<MarkdownProps, 'className'>) {
   const content = useMemo(
     // The LaTeX pass runs second because it reads the code spans the fence pass
-    // normalizes, and must leave the LaTeX inside them literal.
-    () => normalizeLatexDelimiters(normalizeInlineCodeFences(String(children ?? ''))),
+    // normalizes, and must leave the LaTeX inside them literal. The dollar pass
+    // runs last: it has to see the `$…$` pairs the LaTeX pass produced, and it
+    // escapes every lone `$` (prices, shell variables) so it is not read as math.
+    () => normalizeDollarMath(normalizeLatexDelimiters(normalizeInlineCodeFences(String(children ?? '')))),
     [children],
   );
   // Math support costs a remark tree pass plus a full KaTeX walk on every
   // render, and almost no assistant message contains math. Only wire the two
   // plugins up when the text has a delimiter they could act on.
-  const hasMath = useMemo(() => MATH_DELIMITER.test(content), [content]);
+  // `\(…\)` and `\[…\]` are already rewritten to dollars by this point, so one
+  // probe covers every notation.
+  const hasMath = useMemo(() => hasDollarMath(content), [content]);
   const remarkPlugins = useMemo(
     () => {
       const plugins: unknown[] = [remarkGfm, remarkTableBreaks];
       if (hasMath) {
-        plugins.push([remarkMath, { singleDollarTextMath: false }]);
+        // Obsidian rules: `$…$` inline, `$$…$$` always on its own line.
+        plugins.push(remarkMath, remarkDisplayDoubleDollar);
       }
       if (breaks) {
         plugins.push(remarkBreaks);

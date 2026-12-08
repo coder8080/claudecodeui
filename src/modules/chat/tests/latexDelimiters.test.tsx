@@ -77,13 +77,37 @@ test('LaTeX inside code stays literal', () => {
   assert.ok(container.textContent?.includes('\\(z\\)'));
 });
 
-test('dollar amounts and $$ math keep the behaviour singleDollarTextMath was turned off for', () => {
+test('$…$ renders inline and $$…$$ always renders as a display equation, as in Obsidian', () => {
+  const inline = renderChatMarkdown('Sum $a+b$ here');
+  assert.equal(inline.querySelectorAll('.katex').length, 1);
+  assert.equal(inline.querySelectorAll('.katex-display').length, 0);
+
+  const midSentence = renderChatMarkdown('Energy $$E = mc^2$$ is conserved.');
+  assert.equal(midSentence.querySelectorAll('.katex-display').length, 1);
+
+  const fenced = renderChatMarkdown('Energy:\n\n$$\nE = mc^2\n$$\n');
+  assert.equal(fenced.querySelectorAll('.katex-display').length, 1);
+});
+
+test('dollar amounts stay text', () => {
   const prices = renderChatMarkdown('It costs $5 and $7 in total.');
   assert.equal(prices.querySelectorAll('.katex').length, 0);
   assert.ok(prices.textContent?.includes('$5 and $7'));
 
-  const displayDollars = renderChatMarkdown('Energy:\n\n$$\nE = mc^2\n$$\n');
-  assert.equal(displayDollars.querySelectorAll('.katex-display').length, 1);
+  const mixed = renderChatMarkdown('Paid $5, so $x$ grows.');
+  assert.equal(mixed.querySelectorAll('.katex').length, 1);
+  assert.ok(mixed.textContent?.includes('Paid $5, so'));
+});
+
+test('\\(x\\) renders inline and a mid-sentence \\[x\\] renders as a display equation', () => {
+  assert.equal(normalizeLatexDelimiters(String.raw`a \( x^2 \) b`), 'a $x^2$ b');
+
+  const inline = renderChatMarkdown(String.raw`Then \(x^2\) inline`);
+  assert.equal(inline.querySelectorAll('.katex').length, 1);
+  assert.equal(inline.querySelectorAll('.katex-display').length, 0);
+
+  const display = renderChatMarkdown(String.raw`See \[a = b\] here`);
+  assert.equal(display.querySelectorAll('.katex-display').length, 1);
 });
 
 test('an escaped backslash does not open math and an unmatched opener stays text', () => {
@@ -127,6 +151,8 @@ const STREAMING_FIXTURES: Array<[string, string]> = [
   ['display latex', 'Before.\n\n' + String.raw`\[` + '\na = b\n' + String.raw`\]` + '\n\nAfter'],
   ['display latex with a blank line inside', 'Before.\n\n' + String.raw`\[` + '\n\na = b\n\n' + String.raw`\]` + '\n\nAfter'],
   ['inline latex after a paragraph', 'Intro.\n\n' + String.raw`Then \(x^2\) inline` + '\n\nEnd'],
+  ['inline dollar math', 'Intro $a$.\n\nThen $x^2$ and $5 inline\n\nEnd'],
+  ['mid-sentence display dollars', 'Intro.\n\nThen $$x^2$$ shown\n\nEnd'],
 ];
 
 for (const [label, content] of STREAMING_FIXTURES) {

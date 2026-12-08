@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 
 import MarkdownCodeBlock from '@/modules/code-editor/markdown/MarkdownCodeBlock';
+import { normalizeDollarMath, remarkDisplayDoubleDollar } from '@/shared/markdownMath';
 
 type MarkdownPreviewProps = {
   content: string;
@@ -42,8 +43,11 @@ const markdownPreviewComponents: Components = {
 
 /** Used by the prd-editor module, and by CodeEditorSurface inside code-editor, to render markdown source as formatted preview output. */
 export default function MarkdownPreview({ content }: MarkdownPreviewProps) {
-  const remarkPlugins = useMemo(() => [remarkGfm, [remarkMath, { singleDollarTextMath: false }]] as any, []);
+  // Obsidian rules: `$…$` inline, `$$…$$` always on its own line, and a lone
+  // `$` (a price) escaped so it stays text.
+  const remarkPlugins = useMemo(() => [remarkGfm, remarkMath, remarkDisplayDoubleDollar] as any, []);
   const rehypePlugins = useMemo(() => [rehypeKatex], []);
+  const source = useMemo(() => normalizeDollarMath(content), [content]);
 
   return (
     <ReactMarkdown
@@ -51,7 +55,7 @@ export default function MarkdownPreview({ content }: MarkdownPreviewProps) {
       rehypePlugins={rehypePlugins}
       components={markdownPreviewComponents}
     >
-      {content}
+      {source}
     </ReactMarkdown>
   );
 }
