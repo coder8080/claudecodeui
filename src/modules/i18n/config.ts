@@ -52,6 +52,7 @@ import koChat from '@/modules/i18n/locales/ko/chat.json';
 import koCodeEditor from '@/modules/i18n/locales/ko/codeEditor.json';
 // oxlint-disable-next-line importx/order
 import koTasks from '@/modules/i18n/locales/ko/tasks.json';
+import koGit from '@/modules/i18n/locales/ko/git.json';
 
 import zhCommon from '@/modules/i18n/locales/zh-CN/common.json';
 import zhSettings from '@/modules/i18n/locales/zh-CN/settings.json';
@@ -97,6 +98,7 @@ import trSidebar from '@/modules/i18n/locales/tr/sidebar.json';
 import trChat from '@/modules/i18n/locales/tr/chat.json';
 import trCodeEditor from '@/modules/i18n/locales/tr/codeEditor.json';
 import trTasks from '@/modules/i18n/locales/tr/tasks.json';
+import trGit from '@/modules/i18n/locales/tr/git.json';
 import itCommon from '@/modules/i18n/locales/it/common.json';
 import itSettings from '@/modules/i18n/locales/it/settings.json';
 import itAuth from '@/modules/i18n/locales/it/auth.json';
@@ -224,6 +226,7 @@ git: enGit,
         chat: koChat,
         codeEditor: koCodeEditor,
         tasks: koTasks,
+        git: koGit,
       },
       'zh-CN': {
         common: zhCommon,
@@ -270,6 +273,7 @@ git: enGit,
         chat: trChat,
         codeEditor: trCodeEditor,
         tasks: trTasks,
+        git: trGit,
       },
       it: {
         common: itCommon,

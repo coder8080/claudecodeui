@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { ClaudeSessionsProvider } from '@/modules/providers/list/claude/claude-sessions.provider.js';
 import { CLAUDE_PREDEFINED_MODELS } from '@/modules/providers/list/claude/claude-models.provider.js';
-import { queryClaudeSDK } from '@/modules/providers/list/claude/claude-runtime.provider.js';
+import { mapCliOptionsToSDK, queryClaudeSDK } from '@/modules/providers/list/claude/claude-runtime.provider.js';
 import type { NormalizedMessage, ProviderRuntimeContext } from '@/shared/types.js';
 
 /**
@@ -103,4 +103,17 @@ test('other modes keep allowedTools as configured', async () => {
     toolsSettings: { allowedTools: ['Bash(ls)'], disallowedTools: [], skipPermissions: false },
   });
   assert.deepEqual(sdkOptions.allowedTools, ['Bash(ls)']);
+});
+
+// An Agent API caller that explicitly asked for manual approval must get it, even if the user's settings
+// default to bypassPermissions.
+test('an explicitly requested default reaches the SDK as manual approval', () => {
+  assert.equal(mapCliOptionsToSDK({ permissionMode: 'default', enforcePermissionMode: true }).permissionMode, 'default');
+});
+
+test('non-default modes pass through either way', () => {
+  for (const mode of ['acceptEdits', 'plan', 'bypassPermissions']) {
+    assert.equal(mapCliOptionsToSDK({ permissionMode: mode }).permissionMode, mode);
+    assert.equal(mapCliOptionsToSDK({ permissionMode: mode, enforcePermissionMode: true }).permissionMode, mode);
+  }
 });
