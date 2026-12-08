@@ -641,7 +641,7 @@
     },
     "managed": {
       "badge": "Yönetilen",
-      "hint": "CloudCLI tarafından yönetiliyor."
+      "hint": "Svod tarafından yönetiliyor."
     },
     "help": {
       "title": "Codex MCP Hakkında",
@@ -698,7 +698,7 @@
     "prismCloudCLI": {
       "name": "PRISM CloudCLI",
       "badge": "resmî değil",
-      "description": "CloudCLI içinde Claude Code için oturum analizi. Oturumlarınızın neden çok token harcadığını tarayıcıdan çıkmadan görün.",
+      "description": "Svod içinde Claude Code için oturum analizi. Oturumlarınızın neden çok token harcadığını tarayıcıdan çıkmadan görün.",
       "install": "Kur"
     },
     "sessionManagerPlugin": {

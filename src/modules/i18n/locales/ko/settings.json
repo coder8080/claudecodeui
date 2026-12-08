@@ -688,7 +688,7 @@
     "terminalPlugin": {
       "name": "터미널",
       "badge": "공식",
-      "description": "CloudCLI에서 셸을 사용할 수 있는 통합 웹 터미널입니다.",
+      "description": "Svod에서 셸을 사용할 수 있는 통합 웹 터미널입니다.",
       "install": "설치"
     },
     "scheduledPromptPlugin": {
