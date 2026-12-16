@@ -10,6 +10,8 @@ import { MarkdownWorkspaceContext } from '@/modules/chat/context/MarkdownWorkspa
 import { TranscriptSessionContext } from '@/modules/chat/context/TranscriptSessionContext';
 import { api } from '@/shared/api';
 import { readDraftText, writeDraftText } from '@/shared/chatDrafts';
+import { isNewSessionAllowedIn } from '@/shared/fixedWorkdir';
+import { useFixedWorkdir } from '@/shared/hooks/useFixedWorkdir';
 import type {
   ChatMessage,
   LLMProvider,
@@ -438,6 +440,12 @@ function ChatInterface({
     focusComposerAfterQuote(quoteBlock);
   }, [focusComposerAfterQuote, setInput]);
 
+  // Under CLOUDCLI_FIXED_WORKDIR a quote may only start a new session in the
+  // fixed folder, like the sidebar's and the palette's New session; elsewhere
+  // the server would refuse the session the quote was handed to.
+  const fixedWorkdir = useFixedWorkdir();
+  const canQuoteInNewSession = Boolean(onStartNewSession)
+    && isNewSessionAllowedIn(selectedProject?.fullPath, fixedWorkdir);
   const quoteSourceSessionId = selectedSession?.id || currentSessionId;
   const quoteSourceTitle = selectedSession?.summary || selectedSession?.title;
   /**
@@ -669,7 +677,7 @@ function ChatInterface({
               onForkFromMessage={supportsSessionForking ? handleForkFromMessage : undefined}
               onLoadFullTranscript={loadFullTranscript}
               onQuoteInReply={handleQuoteInReply}
-              onQuoteInNewSession={onStartNewSession ? handleQuoteInNewSession : undefined}
+              onQuoteInNewSession={canQuoteInNewSession ? handleQuoteInNewSession : undefined}
               onOpenQuoteSource={handleOpenQuoteSource}
             />
           </TranscriptSessionContext.Provider>

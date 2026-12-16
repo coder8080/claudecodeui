@@ -47,6 +47,7 @@ vi.mock('@/modules/task-master', () => ({
   useTasksSettings: () => ({ tasksEnabled: false, isTaskMasterInstalled: false }),
 }));
 vi.mock('@/modules/command-palette', () => ({ usePaletteOpsRegister: () => {} }));
+vi.mock('@/shared/hooks/useFixedWorkdir', () => ({ useFixedWorkdir: () => null }));
 vi.mock('@/modules/chat/hooks/useChatProviderState', () => ({
   useChatProviderState: () => ({ provider: 'claude', pendingPermissionRequests: [] }),
 }));
