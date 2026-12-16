@@ -34,6 +34,7 @@ const MODEL_ACTIONS: ProviderModelActions = {
   update: async () => {},
   remove: async () => {},
   setCustomModelsOnly: async () => {},
+  refresh: async () => {},
 };
 
 const renderNewChat = (provider: LLMProvider = 'claude') => render(
