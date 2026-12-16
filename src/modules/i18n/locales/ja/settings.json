@@ -644,7 +644,7 @@
     },
     "managed": {
       "badge": "管理対象",
-      "hint": "CloudCLI によって管理されています。"
+      "hint": "Svod によって管理されています。"
     },
     "help": {
       "title": "Codex MCPについて",
@@ -702,7 +702,7 @@
     "prismCloudCLI": {
       "name": "PRISM CloudCLI",
       "badge": "非公式",
-      "description": "CloudCLI の中で使える Claude Code のセッション分析です。ブラウザを離れずに、セッションがトークンを消費している理由を確認できます。",
+      "description": "Svod の中で使える Claude Code のセッション分析です。ブラウザを離れずに、セッションがトークンを消費している理由を確認できます。",
       "install": "インストール"
     },
     "sessionManagerPlugin": {
