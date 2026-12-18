@@ -627,6 +627,55 @@ export const sessionsDb = {
   },
 
   /**
+   * Whether a live session, archived ones included, may still read this one's
+   * folders: a fork of it, or a fork of a fork, through any deleted sessions
+   * in between (`deleted_fork_sources` keeps their links).
+   *
+   * A Claude fork copies its source's transcript rows as they are, with
+   * absolute paths into the source's own folders, and a fork of a fork
+   * carries those rows on. Deleting the source from disk keeps those folders
+   * while this holds.
+   *
+   * A fork whose source row is gone with no recorded link (deleted before
+   * links were kept) cannot be traced back, so it counts for every session of
+   * its project and provider.
+   *
+   * Consumer: the providers module's session delete, to keep `<id>/` and
+   * `file-history/<id>` while forks may read them.
+   */
+  hasForkDependents(sessionId: string): boolean {
+    const row = getConnection()
+      .prepare(
+        `WITH RECURSIVE descendants(session_id) AS (
+           SELECT session_id FROM sessions WHERE forked_from_session_id = @sessionId
+           UNION
+           SELECT session_id FROM deleted_fork_sources WHERE forked_from_session_id = @sessionId
+           UNION
+           SELECT fork.session_id FROM sessions AS fork
+           JOIN descendants ON fork.forked_from_session_id = descendants.session_id
+           UNION
+           SELECT gone.session_id FROM deleted_fork_sources AS gone
+           JOIN descendants ON gone.forked_from_session_id = descendants.session_id
+         )
+         SELECT 1 AS found FROM descendants
+         JOIN sessions ON sessions.session_id = descendants.session_id
+         UNION ALL
+         SELECT 1 AS found FROM sessions AS source
+         JOIN sessions AS fork
+           ON fork.project_path = source.project_path
+          AND fork.provider = source.provider
+          AND fork.forked_from_session_id IS NOT NULL
+          AND fork.session_id <> source.session_id
+         WHERE source.session_id = @sessionId
+           AND NOT EXISTS (SELECT 1 FROM sessions AS parent WHERE parent.session_id = fork.forked_from_session_id)
+           AND NOT EXISTS (SELECT 1 FROM deleted_fork_sources AS gone WHERE gone.session_id = fork.forked_from_session_id)
+         LIMIT 1`,
+      )
+      .get({ sessionId });
+    return row !== undefined;
+  },
+
+  /**
    * Projects and WebSocket summaries use this context to connect a paginated
    * fork to its parents without adding those parents to the page itself.
    * UNION deduplicates rows even if damaged metadata contains a cycle. Stop
@@ -855,6 +904,8 @@ export const sessionsDb = {
     const db = getConnection();
     const normalizedProjectPath = normalizeProjectPath(projectPath);
     db.prepare(`DELETE FROM sessions WHERE project_path = ?`).run(normalizedProjectPath);
+    // Forks stay in their source's project, so no fork link of it is needed any more.
+    db.prepare(`DELETE FROM deleted_fork_sources WHERE project_path = ?`).run(normalizedProjectPath);
   },
 
   getSessionName(sessionId: string, provider: string): string | null {
@@ -883,9 +934,30 @@ export const sessionsDb = {
     ).run(isArchived ? 1 : 0, sessionId);
   },
 
+  /**
+   * Deletes one session row. A row that forks still descend from leaves its
+   * fork link in `deleted_fork_sources`, so `hasForkDependents` can follow a
+   * chain through it.
+   */
   deleteSessionById(sessionId: string): boolean {
     const db = getConnection();
-    return db.prepare('DELETE FROM sessions WHERE session_id = ?').run(sessionId).changes > 0;
+    return db.transaction(() => {
+      const isForkSource = db
+        .prepare(
+          `SELECT 1 AS found FROM sessions WHERE forked_from_session_id = @sessionId
+           UNION ALL
+           SELECT 1 AS found FROM deleted_fork_sources WHERE forked_from_session_id = @sessionId
+           LIMIT 1`,
+        )
+        .get({ sessionId }) !== undefined;
+      if (isForkSource) {
+        db.prepare(
+          `INSERT OR REPLACE INTO deleted_fork_sources (session_id, forked_from_session_id, project_path, provider)
+           SELECT session_id, forked_from_session_id, project_path, provider FROM sessions WHERE session_id = ?`,
+        ).run(sessionId);
+      }
+      return db.prepare('DELETE FROM sessions WHERE session_id = ?').run(sessionId).changes > 0;
+    })();
   },
 
   /** Used by the OpenCode synchronizer to remove indexed child sessions by their native id. */

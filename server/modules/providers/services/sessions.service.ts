@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { projectsDb, sessionPinsDb, sessionsDb } from '@/modules/database/index.js';
 import { broadcastSessionUpserted, chatRunRegistry } from '@/modules/websocket/index.js';
+import { removeClaudeSessionCompanions } from '@/modules/providers/list/claude/claude-session-files.provider.js';
 import { providerRegistry } from '@/modules/providers/provider.registry.js';
 import { listBusyClaudeCliSessions } from '@/modules/providers/services/claude-cli-liveness.service.js';
 import { providerCapabilitiesService } from '@/modules/providers/services/provider-capabilities.service.js';
@@ -121,6 +122,17 @@ async function removeFileIfExists(filePath: string): Promise<boolean> {
     }
     throw error;
   }
+}
+
+/**
+ * Whether the provider runtime still has background work (e.g. subagents) for
+ * this session after its turn ended.
+ */
+function hasBackgroundWork(provider: LLMProvider, sessionId: string): boolean {
+  // A row can outlive support for its provider (e.g. Gemini): there is no
+  // runtime left to have work, and resolving one would throw.
+  const runtime = providerRegistry.listProviders().find((entry) => entry.id === provider)?.runtime;
+  return (runtime?.listBackgroundWork?.() ?? []).some((entry) => entry.sessionId === sessionId);
 }
 
 /**
@@ -689,9 +701,7 @@ export const sessionsService = {
       });
     }
 
-    const hasBackgroundWork = (providerRegistry.resolveProvider(provider).runtime.listBackgroundWork?.() ?? [])
-      .some((entry) => entry.sessionId === sessionId);
-    if (chatRunRegistry.isProcessing(sessionId) || hasBackgroundWork) {
+    if (chatRunRegistry.isProcessing(sessionId) || hasBackgroundWork(provider, sessionId)) {
       throw new AppError('Wait for the session to finish, or stop it, before clearing its context.', {
         code: 'SESSION_BUSY',
         statusCode: 409,
@@ -878,11 +888,46 @@ export const sessionsService = {
   },
 
   /**
+   * Throws `SESSION_BUSY` (409) when any of these sessions is still working:
+   * a turn in progress, background work, or a Claude CLI outside the app.
+   * Anything still writing would recreate files a delete just removed.
+   *
+   * Consumers: this service's session delete, and the projects module's
+   * project delete, before either removes files from disk.
+   */
+  async assertSessionsIdle(
+    sessions: Array<{ session_id: string; provider: string; provider_session_id: string | null }>,
+  ): Promise<void> {
+    // Claude CLIs the app does not own (a Shell tab, a terminal) are found
+    // through their registry files; read those once for the whole list.
+    let busyClaudeSessionIds: Set<string> | null = null;
+    for (const session of sessions) {
+      const provider = session.provider as LLMProvider;
+      let working = chatRunRegistry.isProcessing(session.session_id)
+        || hasBackgroundWork(provider, session.session_id);
+      if (!working && provider === 'claude' && session.provider_session_id) {
+        busyClaudeSessionIds ??= new Set(
+          (await listBusyClaudeCliSessions()).map((live) => live.providerSessionId),
+        );
+        working = busyClaudeSessionIds.has(session.provider_session_id);
+      }
+      if (working) {
+        throw new AppError('A session is still working. Wait for it to finish, or stop it, before deleting.', {
+          code: 'SESSION_BUSY',
+          statusCode: 409,
+        });
+      }
+    }
+  },
+
+  /**
    * Archives or permanently deletes one persisted session row by id.
    *
    * Soft-delete mirrors the project behavior by toggling `isArchived` so the
    * row disappears from active lists but remains restorable. Force-delete
-   * optionally removes the transcript file before deleting the database row.
+   * optionally removes the transcript files (and, for Claude, the files Claude
+   * Code keeps beside them) before deleting the database row. Removing from
+   * disk is refused with `SESSION_BUSY` while the session is still working.
    */
   async deleteOrArchiveSessionById(
     sessionId: string,
@@ -910,6 +955,15 @@ export const sessionsService = {
 
     let removedFromDisk = false;
     if (options.deletedFromDisk) {
+      // A process still writing would recreate the transcript and its folders
+      // right after we removed them, and the indexer would bring the session
+      // back without its earlier tool results.
+      await this.assertSessionsIdle([session]);
+
+      // A fork's copied rows point into the source's folders; keep them while
+      // any fork may still read them.
+      const keepForkedFolders = session.provider === 'claude' && sessionsDb.hasForkDependents(sessionId);
+
       // Every file the conversation has lived in, not just the one the row
       // points at now: editing a message on a provider that rewinds by
       // branching moves the session onto a copy and leaves the earlier
@@ -919,8 +973,18 @@ export const sessionsService = {
         ...(session.jsonl_path ? [session.jsonl_path] : []),
         ...sessionsDb.getSupersededTranscriptPaths(sessionId),
       ];
+      // Transcripts first: one that cannot be removed fails the request with
+      // the session's folders, and its row, still in place.
       for (const transcript of transcripts) {
         removedFromDisk = (await removeFileIfExists(transcript)) || removedFromDisk;
+      }
+      // Claude Code keeps subagent transcripts, tool results, rewind
+      // snapshots and the task list beside each transcript, under its id.
+      if (session.provider === 'claude') {
+        for (const transcript of transcripts) {
+          removedFromDisk = (await removeClaudeSessionCompanions(transcript, { keepForkedFolders }))
+            || removedFromDisk;
+        }
       }
     }
 

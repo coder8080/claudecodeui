@@ -193,7 +193,9 @@ router.post(
 
 /**
  * - `force` not set / false: archive project in DB only (`isArchived` = 1; hidden from active list).
- * - `force=true`: remove DB row, delete session rows for that path, remove all `*.jsonl` under the Claude project dir.
+ * - `force=true`: remove DB row, delete session rows for that path, remove their transcripts and, for Claude,
+ *   the files Claude Code keeps per session (see `deleteOrArchiveProject`). Refused with 409 `SESSION_BUSY`
+ *   while any of the project's sessions is working.
  */
 router.delete(
   '/:projectId',

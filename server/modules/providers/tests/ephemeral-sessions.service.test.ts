@@ -87,3 +87,31 @@ test('the Claude synchronizer does not index an excluded session, nor create its
   assert.ok(await synchronizer.synchronizeFile(writeTranscript(otherId, '/home/real-project')));
   assert.ok(projectsDb.getProjectPath('/home/real-project'));
 }));
+
+test('discard also removes what Claude keeps for the session under its config root', () => withTemporaryDatabase(async (directory) => {
+  {
+    const projectsRoot = path.join(directory, 'projects');
+    const folder = path.join(projectsRoot, '-home-user');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, `${LOGIN_ID}.jsonl`), '{}\n');
+    fs.writeFileSync(path.join(folder, 'real-session.jsonl'), '{}\n');
+    fs.mkdirSync(path.join(directory, 'session-env', LOGIN_ID), { recursive: true });
+    fs.mkdirSync(path.join(directory, 'session-env', 'other-session'), { recursive: true });
+
+    await createEphemeralSessionsService(projectsRoot).discard(LOGIN_ID);
+
+    assert.equal(fs.existsSync(path.join(directory, 'session-env', LOGIN_ID)), false);
+    assert.equal(fs.existsSync(path.join(directory, 'session-env', 'other-session')), true);
+  }
+}));
+
+test('discard clears the config-root folders even when no project folder exists yet', () => withTemporaryDatabase(async (directory) => {
+  {
+    // A first-time login: the REPL never wrote a transcript, so there is no projects folder.
+    fs.mkdirSync(path.join(directory, 'session-env', LOGIN_ID), { recursive: true });
+
+    await createEphemeralSessionsService(path.join(directory, 'projects')).discard(LOGIN_ID);
+
+    assert.equal(fs.existsSync(path.join(directory, 'session-env', LOGIN_ID)), false);
+  }
+}));

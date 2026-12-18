@@ -8,7 +8,8 @@ export { providerRuntimeService } from './services/provider-runtime.service.js';
 export { providerModelsService } from './services/provider-models.service.js';
 
 // sessionsService: used by the websocket module's chat gateway to resolve an
-// edited message's resume point, which only the providers module can read.
+// edited message's resume point, which only the providers module can read, and
+// by the projects module's project delete to refuse while a session is working.
 export { sessionsService } from './services/sessions.service.js';
 
 // reapOrphanedOpenCodeServers: used by the server entrypoint at startup to stop
@@ -23,6 +24,10 @@ export { ephemeralSessionsService } from './services/ephemeral-sessions.service.
 // resolveCodexCommandLine: used by the websocket module's Shell tab to start
 // the same Codex install that chats run.
 export { resolveCodexCommandLine } from './list/codex/codex-cli.js';
+
+// removeClaudeSessionCompanions: used by the projects module's project delete to
+// remove the files Claude Code keeps beside each deleted session transcript.
+export { removeClaudeSessionCompanions } from './list/claude/claude-session-files.provider.js';
 
 export { initializeSessionsWatcher } from './services/sessions-watcher.service.js';
 export { closeSessionsWatcher } from './services/sessions-watcher.service.js';

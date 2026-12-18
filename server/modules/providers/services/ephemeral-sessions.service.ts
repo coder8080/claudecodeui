@@ -3,6 +3,7 @@ import path from 'node:path';
 import { readdir, rm, rmdir, unlink } from 'node:fs/promises';
 
 import { sessionsDb } from '@/modules/database/index.js';
+import { removeClaudeSessionConfigFolders } from '@/modules/providers/list/claude/claude-session-files.provider.js';
 
 /**
  * Claude sessions the server started only as a vehicle for something else (the
@@ -28,14 +29,18 @@ export function createEphemeralSessionsService(
   const excludedIds = new Set<string>();
 
   // Removes `<id>.jsonl` and the `<id>/` sidecar folder (subagents, tool
-  // results) from whichever project folder holds them. The uuid is unique, so
-  // scanning every folder avoids depending on how Claude encodes the cwd.
+  // results) from whichever project folder holds them, then what Claude keeps
+  // for the session under its config root (`session-env/<id>` and the like).
+  // The uuid is unique, so scanning every folder avoids depending on how
+  // Claude encodes the cwd.
   async function removeTranscripts(providerSessionId: string): Promise<void> {
     let projectFolders: string[];
     try {
       projectFolders = await readdir(claudeProjectsRoot);
     } catch {
-      return;
+      // A login that ended before Claude wrote a transcript has no projects
+      // folder, but may still have left `session-env/<id>`.
+      projectFolders = [];
     }
 
     for (const folderName of projectFolders) {
@@ -55,6 +60,8 @@ export function createEphemeralSessionsService(
         await rmdir(folderPath).catch(() => undefined);
       }
     }
+
+    await removeClaudeSessionConfigFolders(claudeProjectsRoot, providerSessionId);
   }
 
   return {

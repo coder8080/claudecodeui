@@ -142,8 +142,10 @@ CREATE TABLE IF NOT EXISTS sessions (
     -- follows the session to every browser instead of living in one.
     permission_mode TEXT,
     -- The app session this one was branched from, NULL for sessions created
-    -- normally. Informational only: a fork is a fully independent provider
-    -- session, and deleting the source does not affect it.
+    -- normally. A fork is its own provider session, but a Claude fork's copied
+    -- rows still point into the source's folders (<id>/tool-results, rewind
+    -- snapshots), so deleting the source from disk keeps those folders while
+    -- a row still names it here.
     forked_from_session_id TEXT,
     isArchived BOOLEAN DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -277,6 +279,27 @@ CREATE TABLE IF NOT EXISTS session_pins (
     UNIQUE(user_id, session_id)
 );
 CREATE INDEX IF NOT EXISTS idx_session_pins_user_order ON session_pins(user_id, pin_id DESC);
+`;
+
+/**
+ * Fork links of session rows that are gone: which session a deleted one was
+ * forked from, kept while a live fork may still descend from it.
+ *
+ * A Claude fork copies its source's transcript rows as they are, with
+ * absolute paths into the source's folders, and a fork of a fork carries
+ * them on. Deleting a session in the middle of a chain would otherwise cut
+ * the chain, and deleting its ancestor from disk would remove folders the
+ * surviving fork still reads.
+ */
+export const DELETED_FORK_SOURCES_TABLE_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS deleted_fork_sources (
+    session_id TEXT PRIMARY KEY NOT NULL,
+    -- NULL for a deleted session that was not itself a fork.
+    forked_from_session_id TEXT,
+    project_path TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
 `;
 
 export const INIT_SCHEMA_SQL = `
